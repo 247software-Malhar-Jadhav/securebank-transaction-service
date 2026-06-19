@@ -1,0 +1,16 @@
+# Non-secret runtime config for transaction-service. Activates the `docker` profile
+# (service-name hostnames) and points at in-cluster dependencies.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: transaction-service-config
+  labels:
+    app: transaction-service
+data:
+  SPRING_PROFILES_ACTIVE: "docker"
+  # Override addresses here if your cluster DNS differs from the defaults baked into
+  # application-docker.yml. Shown for clarity / easy editing.
+  SPRING_KAFKA_BOOTSTRAP_SERVERS: "kafka:29092"
+  GRPC_CLIENT_ACCOUNT_SERVICE_ADDRESS: "static://account-service:9092"
+  GRPC_CLIENT_FRAUD_SERVICE_ADDRESS: "static://fraud-service:9094"
+  SECUREBANK_KAFKA_TRANSACTIONS_TOPIC: "securebank.transactions"

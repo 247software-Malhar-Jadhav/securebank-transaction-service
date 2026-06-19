@@ -1,0 +1,20 @@
+# ClusterIP Service: transaction-service is cluster-internal only (the gateway is the
+# sole public entry point). Exposes both the HTTP and gRPC ports under the service name
+# so other services reach it via DNS (e.g. transaction-service:9093).
+apiVersion: v1
+kind: Service
+metadata:
+  name: transaction-service
+  labels:
+    app: transaction-service
+spec:
+  type: ClusterIP
+  selector:
+    app: transaction-service
+  ports:
+    - name: http
+      port: 8083
+      targetPort: http
+    - name: grpc
+      port: 9093
+      targetPort: grpc
