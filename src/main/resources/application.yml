@@ -1,0 +1,113 @@
+# =============================================================================
+# transaction-service — default (local) configuration.
+#
+# HTTP 8083, gRPC 9093. Owns Postgres schema `ledger`. gRPC CLIENT of
+# account-service (localhost:9092) and fraud-service (localhost:9094). Kafka
+# producer to securebank.transactions. Override hosts in the `docker` profile.
+# =============================================================================
+spring:
+  application:
+    name: transaction-service
+
+  # Java 21 virtual threads: each blocking gRPC/JDBC call in a saga runs on a cheap
+  # virtual thread instead of pinning a platform thread.
+  threads:
+    virtual:
+      enabled: true
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/securebank
+    username: securebank
+    password: securebank
+    hikari:
+      # We own one schema; point the pool's default schema at it.
+      schema: ledger
+
+  jpa:
+    hibernate:
+      ddl-auto: validate          # Flyway owns the schema; Hibernate only validates.
+    open-in-view: false
+    properties:
+      hibernate:
+        default_schema: ledger
+        jdbc:
+          time_zone: UTC
+
+  flyway:
+    enabled: true
+    schemas: ledger
+    default-schema: ledger
+    create-schemas: true          # let Flyway create the `ledger` schema if absent
+
+  kafka:
+    bootstrap-servers: localhost:29092   # host-published broker port (see spec §8)
+
+# --- App-specific knobs ---
+securebank:
+  kafka:
+    transactions-topic: securebank.transactions
+
+# --- gRPC SERVER (this service exposes TransactionService) ---
+grpc:
+  server:
+    port: 9093
+  # --- gRPC CLIENTS (named channels used by @GrpcClient) ---
+  client:
+    account-service:
+      address: 'static://localhost:9092'
+      negotiation-type: plaintext        # internal cluster traffic; TLS terminates at mesh/gateway
+    fraud-service:
+      address: 'static://localhost:9094'
+      negotiation-type: plaintext
+
+# --- Resilience4j: retry + circuit breaker on the gRPC calls ---
+resilience4j:
+  retry:
+    instances:
+      account:
+        max-attempts: 3
+        wait-duration: 200ms
+        # Safe to retry because Debit/Credit are idempotent on the transaction reference.
+        retry-exceptions:
+          - io.grpc.StatusRuntimeException
+      fraud:
+        max-attempts: 2
+        wait-duration: 150ms
+        retry-exceptions:
+          - io.grpc.StatusRuntimeException
+  circuitbreaker:
+    instances:
+      account:
+        sliding-window-size: 20
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+      fraud:
+        sliding-window-size: 20
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+
+# --- Server / observability ---
+server:
+  port: 8083
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: transaction-service
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    com.securebank.transaction: INFO

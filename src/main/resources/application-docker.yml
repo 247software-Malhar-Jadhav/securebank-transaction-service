@@ -1,0 +1,22 @@
+# =============================================================================
+# transaction-service — `docker` profile overrides.
+# Activated with SPRING_PROFILES_ACTIVE=docker. Only the things that differ from
+# application.yml are repeated here: service-name hostnames instead of localhost.
+# =============================================================================
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/securebank
+    username: securebank
+    password: securebank
+
+  kafka:
+    bootstrap-servers: kafka:29092       # internal advertised listener (see spec §8)
+
+grpc:
+  client:
+    account-service:
+      address: 'static://account-service:9092'   # docker/k8s service name
+      negotiation-type: plaintext
+    fraud-service:
+      address: 'static://fraud-service:9094'
+      negotiation-type: plaintext
