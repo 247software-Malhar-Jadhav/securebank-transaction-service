@@ -83,8 +83,12 @@ public class TransferSagaOrchestrator {
         // (e.g. INSUFFICIENT_FUNDS): record REJECTED and stop. No compensation needed
         // because nothing was applied.
         // ---------------------------------------------------------------------
+        // Each leg needs its OWN idempotency key. account-service dedupes on the ref
+        // alone, and the debit + credit of one transfer hit DIFFERENT accounts, so a
+        // shared ref would make account-service treat the credit as a replay of the
+        // debit and silently skip it (money would leave the source but never arrive).
         BalanceChangeResult debit = accountClient.debit(
-                cmd.fromAccountId(), amount, reference, cmd.description());
+                cmd.fromAccountId(), amount, reference + ":debit", cmd.description());
 
         if (!debit.getApplied()) {
             String reason = debit.getReason().isBlank() ? "DEBIT_DECLINED" : debit.getReason();
@@ -103,7 +107,7 @@ public class TransferSagaOrchestrator {
         // ---------------------------------------------------------------------
         try {
             BalanceChangeResult credit = accountClient.credit(
-                    cmd.toAccountId(), amount, reference, cmd.description());
+                    cmd.toAccountId(), amount, reference + ":credit", cmd.description());
 
             if (!credit.getApplied()) {
                 String reason = credit.getReason().isBlank() ? "CREDIT_DECLINED" : credit.getReason();
